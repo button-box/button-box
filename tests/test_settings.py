@@ -30,6 +30,8 @@ class SettingsStoreTests(unittest.TestCase):
         with mock.patch.object(Path, "resolve", return_value=target):
             self.assertEqual(defaults({})["timezone"], "America/Los_Angeles")
             self.assertEqual(defaults({"TZ": "UTC"})["timezone"], "UTC")
+            self.assertEqual(defaults({"TZ": "Asia/Tokyo"})["timezone"], "Asia/Tokyo")
+            self.assertEqual(defaults({"TZ": "Invalid/Zone"})["timezone"], "UTC")
 
     def test_saved_timezone_survives_a_system_zone_change(self):
         initial, warning = SettingsStore(self.path, environ={"TZ": "UTC"}).load()
@@ -43,7 +45,10 @@ class SettingsStoreTests(unittest.TestCase):
         with mock.patch.object(Path, "resolve", side_effect=OSError):
             with mock.patch.object(Path, "read_text", return_value="Asia/Tokyo\n"):
                 self.assertEqual(defaults({"TZ": ""})["timezone"], "Asia/Tokyo")
-            with mock.patch.object(Path, "read_text", return_value="Invalid/Zone"):
+            for content in ("", "  \n", "Invalid/Zone"):
+                with self.subTest(content=content), mock.patch.object(Path, "read_text", return_value=content):
+                    self.assertEqual(defaults({})["timezone"], "UTC")
+            with mock.patch.object(Path, "read_text", side_effect=OSError):
                 self.assertEqual(defaults({})["timezone"], "UTC")
 
     def test_migrates_supported_installed_environment_once(self):
