@@ -126,6 +126,25 @@ class ButtonSettingsBehaviorTests(unittest.TestCase):
         document.update(changes)
         return document
 
+    def test_quiet_hours_follow_installed_zone_across_dst(self):
+        with patch.object(Path, "resolve", return_value=Path("/usr/share/zoneinfo/America/Los_Angeles")):
+            settings = defaults({})
+        settings["quiet_hours"].update(start="19:00", end="07:30")
+        for instant, quiet in [
+            ("2026-03-08T02:59", False),  # 18:59 PST
+            ("2026-03-08T03:00", True),
+            ("2026-03-08T08:00", True),   # midnight
+            ("2026-03-08T14:29", True),   # 07:29 PDT
+            ("2026-03-08T14:30", False),
+            ("2026-11-01T08:30", True),   # both occurrences of 01:30
+            ("2026-11-01T09:30", True),
+            ("2026-11-01T15:30", False),
+        ]:
+            utc = datetime.fromisoformat(instant + "+00:00")
+            with self.subTest(instant=instant), patch.object(button_send, "datetime") as clock:
+                clock.now.side_effect = utc.astimezone
+                self.assertEqual(button_send.quiet_hours(settings), quiet)
+
     def test_quiet_hours_cross_midnight_and_dst_boundary(self):
         settings = self.settings()
         zone = ZoneInfo("America/New_York")

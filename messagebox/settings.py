@@ -64,6 +64,18 @@ def _env_int(environ, name, default):
         return default
 
 
+def _system_timezone():
+    # Keep the IANA name so quiet hours follow daylight saving changes.
+    try:
+        target = Path("/etc/localtime").resolve(strict=True)
+        return target.relative_to("/usr/share/zoneinfo").as_posix()
+    except (OSError, RuntimeError, ValueError):
+        try:
+            return Path("/etc/timezone").read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            return "UTC"
+
+
 def defaults(environ=None):
     environ = os.environ if environ is None else environ
     guided = _env_flag(environ, "MSGBOX_GUIDED_REPLY", True)
@@ -76,7 +88,7 @@ def defaults(environ=None):
     volume = min(100, max(0, _env_int(environ, "MSGBOX_SPEAKER_VOLUME", 50)))
     start_hour = min(23, max(0, _env_int(environ, "MSGBOX_QUIET_START_H", 22)))
     end_hour = min(23, max(0, _env_int(environ, "MSGBOX_QUIET_END_H", 7)))
-    timezone = environ.get("TZ", "UTC") or "UTC"
+    timezone = environ.get("TZ") or _system_timezone()
     try:
         ZoneInfo(timezone)
     except (ZoneInfoNotFoundError, ValueError):
